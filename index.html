@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SnapReel Studio — Screenshot Collage-to-Video Maker</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            studio: {
+              bg: '#09090b',
+              panel: '#121217',
+              card: '#1a1a22',
+              border: '#272732',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #09090b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #27273a;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3f3f5a;
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #272732;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #6366f1;
+      border: 2px solid #e0e7ff;
+      margin-top: -5px;
+      box-shadow: 0 2px 6px rgba(99, 102, 241, 0.5);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #818cf8;
+    }
+    input[type="range"]:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Subtle checkerboard behind canvas stage */
+    .stage-grid-bg {
+      background-color: #0b0b0f;
+      background-image: radial-gradient(#232330 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* Drag-and-drop highlight */
+    .drop-active {
+      border-color: #818cf8 !important;
+      background-color: rgba(99, 102, 241, 0.12) !important;
+    }
+
+    .thumb-dragging {
+      opacity: 0.4;
+      transform: scale(0.95);
+    }
+    .thumb-drag-over {
+      box-shadow: 0 0 0 2px #818cf8;
+    }
+  </style>
+</head>
+<body class="bg-studio-bg text-zinc-100 font-sans antialiased selection:bg-indigo-500/30 selection:text-indigo-200 overflow-x-hidden">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Hidden Multi-File Input -->
+  <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
+  <!-- Hidden Background Photo Input -->
+  <input id="bgPhotoInput" type="file" accept="image/*" class="hidden" />
+
+  <!-- Top Header Bar -->
+  <header class="sticky top-0 z-30 h-14 border-b border-studio-border bg-studio-panel/90 backdrop-blur-md px-4 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20 shrink-0">
+        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+          <polygon points="15 14 21 17.5 15 21 15 14" fill="currentColor" stroke="none"></polygon>
+        </svg>
+      </div>
+      <div class="truncate">
+        <h1 class="text-sm sm:text-base font-bold tracking-tight text-white truncate">SnapReel Studio</h1>
+        <p class="text-[11px] text-zinc-400 hidden sm:block">Crisp Screenshot Collage-to-Video Maker</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <button id="btnDemoSamplesHeader" type="button"
+        class="px-3 py-1.5 rounded-lg text-xs font-medium bg-studio-card hover:bg-zinc-800 border border-studio-border text-zinc-200 transition flex items-center gap-1.5"
+        title="Generate 6 sample screenshots to test immediately">
+        <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+        </svg>
+        <span class="hidden sm:inline">Load Demo Samples</span>
+        <span class="sm:hidden">Demo</span>
+      </button>
+
+      <button id="btnSavePng" type="button"
+        class="px-3 py-1.5 rounded-lg text-xs font-medium bg-studio-card hover:bg-zinc-800 border border-studio-border text-zinc-200 transition flex items-center gap-1.5"
+        title="Download static full-resolution PNG image">
+        <svg class="w-3.5 h-3.5 text-zinc-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+        </svg>
+        <span class="hidden md:inline">Save PNG Image</span>
+        <span class="md:hidden">PNG</span>
+      </button>
+
+      <button id="btnExportVideo" type="button"
+        class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white shadow-lg shadow-indigo-500/25 transition flex items-center gap-1.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+        </svg>
+        <span id="exportBtnLabel">Download 5s Video</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex flex-col lg:flex-row lg:h-[calc(100vh-3.5rem)]">
+
+    <!-- Left Settings Sidebar -->
+    <aside id="settingsSidebar" class="w-full lg:w-80 xl:w-[340px] shrink-0 bg-studio-panel border-b lg:border-b-0 lg:border-r border-studio-border lg:overflow-y-auto p-4 space-y-5 order-2 lg:order-1">
+
+      <!-- 1. Upload Quick Card -->
+      <section class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Screenshots</h2>
+          <span id="sidebarCountBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">0 images</span>
+        </div>
+        <div id="sidebarDropZone"
+          class="border-2 border-dashed border-studio-border hover:border-indigo-500/60 bg-studio-card/60 rounded-xl p-3.5 text-center transition cursor-pointer">
+          <div class="flex items-center justify-center gap-2 text-indigo-400 mb-1">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span class="text-xs font-semibold text-zinc-200">Add Screenshots</span>
+          </div>
+          <p class="text-[11px] text-zinc-400">Drag &amp; drop multiple files or click to browse</p>
+        </div>
+      </section>
+
+      <hr class="border-studio-border" />
+
+      <!-- 2. Canvas Aspect Ratio -->
+      <section class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Canvas Size</h2>
+          <span id="resolutionReadout" class="text-[11px] font-mono text-zinc-400">1080 × 1920</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2" id="aspectRatioGroup">
+          <button type="button" data-ratio="9:16" class="ratio-btn p-2.5 rounded-xl border text-left transition bg-indigo-500/15 border-indigo-500 text-white">
+            <div class="text-xs font-semibold">9:16 Vertical</div>
+            <div class="text-[10px] text-zinc-400">Reels / TikTok</div>
+          </button>
+          <button type="button" data-ratio="16:9" class="ratio-btn p-2.5 rounded-xl border text-left transition bg-studio-card border-studio-border text-zinc-300 hover:border-zinc-600">
+            <div class="text-xs font-semibold">16:9 Landscape</div>
+            <div class="text-[10px] text-zinc-400">YouTube / Wide</div>
+          </button>
+          <button type="button" data-ratio="1:1" class="ratio-btn p-2.5 rounded-xl border text-left transition bg-studio-card border-studio-border text-zinc-300 hover:border-zinc-600">
+            <div class="text-xs font-semibold">1:1 Square</div>
+            <div class="text-[10px] text-zinc-400">Feed / Post</div>
+          </button>
+          <button type="button" data-ratio="4:5" class="ratio-btn p-2.5 rounded-xl border text-left transition bg-studio-card border-studio-border text-zinc-300 hover:border-zinc-600">
+            <div class="text-xs font-semibold">4:5 Portrait</div>
+            <div class="text-[10px] text-zinc-400">Instagram</div>
+          </button>
+        </div>
+      </section>
+
+      <hr class="border-studio-border" />
+
+      <!-- 3. Layout & Fit Mode -->
+      <section class="space-y-3">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Collage Layout</h2>
+
+        <!-- Layout Mode Tabs -->
+        <div class="grid grid-cols-3 gap-1.5 bg-studio-bg p-1 rounded-xl border border-studio-border" id="layoutModeGroup">
+          <button type="button" data-layout="auto" class="layout-btn py-1.5 px-2 rounded-lg text-xs font-medium transition bg-indigo-600 text-white shadow">Auto Grid</button>
+          <button type="button" data-layout="custom" class="layout-btn py-1.5 px-2 rounded-lg text-xs font-medium transition text-zinc-400 hover:text-zinc-200">Custom</button>
+          <button type="button" data-layout="masonry" class="layout-btn py-1.5 px-2 rounded-lg text-xs font-medium transition text-zinc-400 hover:text-zinc-200">Masonry</button>
+        </div>
+
+        <!-- Columns Slider (visible for Custom & Masonry) -->
+        <div id="columnsControlWrap" class="hidden space-y-1.5 bg-studio-card/50 p-2.5 rounded-xl border border-studio-border">
+          <div class="flex justify-between text-xs">
+            <span class="text-zinc-300 font-medium">Columns</span>
+            <span id="columnsValue" class="font-mono text-indigo-300">3</span>
+          </div>
+          <input id="columnsSlider" type="range" min="1" max="8" value="3" class="w-full" />
+        </div>
+
+        <!-- Image Fit Mode -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-zinc-300 font-medium">Image Fit</span>
+            <span class="text-[10px] text-zinc-500">Keep text uncropped</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 bg-studio-bg p-1 rounded-xl border border-studio-border" id="fitModeGroup">
+            <button type="button" data-fit="contain" class="fit-btn py-1.5 px-2 rounded-lg text-xs font-medium transition bg-indigo-600 text-white shadow">Contain (Full Text)</button>
+            <button type="button" data-fit="cover" class="fit-btn py-1.5 px-2 rounded-lg text-xs font-medium transition text-zinc-400 hover:text-zinc-200">Cover (Fill Grid)</button>
+          </div>
+        </div>
+      </section>
+
+      <hr class="border-studio-border" />
+
+      <!-- 4. Visual Styling Controls -->
+      <section class="space-y-3.5">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Style &amp; Spacing</h2>
+
+        <!-- Gap Slider -->
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs">
+            <span class="text-zinc-300">Spacing / Gap</span>
+            <span id="gapValue" class="font-mono text-zinc-400">16px</span>
+          </div>
+          <input id="gapSlider" type="range" min="0" max="40" value="16" class="w-full" />
+        </div>
+
+        <!-- Outer Padding Slider -->
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs">
+            <span class="text-zinc-300">Outer Padding</span>
+            <span id="paddingValue" class="font-mono text-zinc-400">36px</span>
+          </div>
+          <input id="paddingSlider" type="range" min="0" max="80" value="36" class="w-full" />
+        </div>
+
+        <!-- Corner Radius Slider -->
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs">
+            <span class="text-zinc-300">Corner Radius</span>
+            <span id="radiusValue" class="font-mono text-zinc-400">14px</span>
+          </div>
+          <input id="radiusSlider" type="range" min="0" max="32" value="14" class="w-full" />
+        </div>
+
+        <!-- Card Shadow Toggle -->
+        <div class="flex items-center justify-between pt-1">
+          <div>
+            <div class="text-xs font-medium text-zinc-200">Card Shadow</div>
+            <div class="text-[10px] text-zinc-500">Subtle depth behind screenshots</div>
+          </div>
+          <button id="shadowToggle" type="button" role="switch" aria-checked="true"
+            class="relative inline-flex h-6 w-11 items-center rounded-full bg-indigo-600 transition-colors focus:outline-none">
+            <span id="shadowToggleKnob" class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform translate-x-6"></span>
+          </button>
+        </div>
+
+        <!-- Background Style -->
+        <div class="space-y-2.5 pt-1">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-zinc-300">Background</span>
+          </div>
+
+          <!-- Background Type Tabs -->
+          <div class="grid grid-cols-3 gap-1.5 bg-studio-bg p-1 rounded-xl border border-studio-border" id="bgTypeGroup">
+            <button type="button" data-bgtype="color" class="bgtype-btn py-1.5 px-2 rounded-lg text-xs font-medium transition bg-indigo-600 text-white shadow">Color</button>
+            <button type="button" data-bgtype="gradient" class="bgtype-btn py-1.5 px-2 rounded-lg text-xs font-medium transition text-zinc-400 hover:text-zinc-200">Gradient</button>
+            <button type="button" data-bgtype="photo" class="bgtype-btn py-1.5 px-2 rounded-lg text-xs font-medium transition text-zinc-400 hover:text-zinc-200">Photo</button>
+          </div>
+
+          <!-- Color Panel -->
+          <div id="bgColorPanel" class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] text-zinc-400">Solid Color</span>
+              <label class="flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer hover:text-zinc-200">
+                <span>Custom</span>
+                <input id="bgColorPicker" type="color" value="#0f172a" class="w-5 h-5 rounded border border-studio-border bg-transparent cursor-pointer" />
+              </label>
+            </div>
+            <div class="grid grid-cols-6 gap-2" id="bgColorSwatchGroup">
+              <button type="button" data-color="#0f172a" title="Midnight Dark" class="bg-color-swatch h-8 rounded-lg border-2 border-indigo-400" style="background:#0f172a"></button>
+              <button type="button" data-color="#000000" title="Pure Black" class="bg-color-swatch h-8 rounded-lg border border-zinc-700" style="background:#000000"></button>
+              <button type="button" data-color="#18181b" title="Charcoal" class="bg-color-swatch h-8 rounded-lg border border-zinc-700" style="background:#18181b"></button>
+              <button type="button" data-color="#ffffff" title="Clean White" class="bg-color-swatch h-8 rounded-lg border border-zinc-600" style="background:#ffffff"></button>
+              <button type="button" data-color="#e2e8f0" title="Soft Gray" class="bg-color-swatch h-8 rounded-lg border border-zinc-600" style="background:#e2e8f0"></button>
+              <button type="button" data-color="#1e1b4b" title="Deep Indigo" class="bg-color-swatch h-8 rounded-lg border border-zinc-700" style="background:#1e1b4b"></button>
+            </div>
+          </div>
+
+          <!-- Gradient Panel -->
+          <div id="bgGradientPanel" class="hidden space-y-2">
+            <span class="text-[11px] text-zinc-400 block">Gradient Presets</span>
+            <div class="grid grid-cols-4 gap-2" id="bgGradSwatchGroup">
+              <button type="button" data-grad="indigo" title="Indigo Night" class="bg-grad-swatch h-9 rounded-lg border-2 border-indigo-400" style="background:linear-gradient(135deg,#0f172a,#1e1b4b,#3b0764)"></button>
+              <button type="button" data-grad="sunset" title="Sunset Glow" class="bg-grad-swatch h-9 rounded-lg border border-zinc-700" style="background:linear-gradient(135deg,#3b0764,#9d174d,#ea580c)"></button>
+              <button type="button" data-grad="ocean" title="Deep Ocean" class="bg-grad-swatch h-9 rounded-lg border border-zinc-700" style="background:linear-gradient(135deg,#0f172a,#0369a1,#06b6d4)"></button>
+              <button type="button" data-grad="emerald" title="Forest Aurora" class="bg-grad-swatch h-9 rounded-lg border border-zinc-700" style="background:linear-gradient(135deg,#022c22,#065f46,#10b981)"></button>
+            </div>
+          </div>
+
+          <!-- Photo Panel -->
+          <div id="bgPhotoPanel" class="hidden space-y-3 bg-studio-card/50 p-3 rounded-xl border border-studio-border">
+            <!-- Photo Upload Dropzone -->
+            <div id="bgPhotoDropZone"
+              class="border-2 border-dashed border-studio-border hover:border-indigo-500/60 bg-studio-bg/60 rounded-xl p-3 text-center transition cursor-pointer">
+              <div class="flex items-center justify-center gap-1.5 text-indigo-400 mb-0.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <span class="text-xs font-semibold text-zinc-200">Upload Background Photo</span>
+              </div>
+              <p class="text-[10px] text-zinc-400">Drop an image here or click to browse</p>
+            </div>
+
+            <!-- Selected Photo Preview -->
+            <div id="bgPhotoPreviewWrap" class="hidden flex items-center gap-2.5 bg-studio-bg p-2 rounded-lg border border-studio-border">
+              <img id="bgPhotoPreviewImg" src="" alt="Background preview" class="w-11 h-11 rounded-md object-cover border border-zinc-700 shrink-0" />
+              <div class="min-w-0 flex-1">
+                <div id="bgPhotoName" class="text-[11px] font-medium text-zinc-200 truncate">photo.jpg</div>
+                <button id="btnRemoveBgPhoto" type="button" class="text-[10px] font-medium text-rose-400 hover:text-rose-300 mt-0.5 transition">
+                  Remove Photo
+                </button>
+              </div>
+            </div>
+
+            <!-- Photo Fit Mode -->
+            <div class="space-y-1">
+              <span class="text-[11px] text-zinc-300 font-medium">Photo Fit</span>
+              <div class="grid grid-cols-3 gap-1 bg-studio-bg p-1 rounded-lg border border-studio-border" id="bgPhotoFitGroup">
+                <button type="button" data-bgfit="cover" class="bgfit-btn py-1 rounded-md text-[11px] font-medium transition bg-indigo-600 text-white shadow">Cover</button>
+                <button type="button" data-bgfit="contain" class="bgfit-btn py-1 rounded-md text-[11px] font-medium transition text-zinc-400 hover:text-zinc-200">Contain</button>
+                <button type="button" data-bgfit="stretch" class="bgfit-btn py-1 rounded-md text-[11px] font-medium transition text-zinc-400 hover:text-zinc-200">Stretch</button>
+              </div>
+            </div>
+
+            <!-- Background Blur Slider -->
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-zinc-300">Background Blur</span>
+                <span id="bgBlurValue" class="font-mono text-zinc-400">0px</span>
+              </div>
+              <input id="bgBlurSlider" type="range" min="0" max="20" value="0" class="w-full" />
+            </div>
+
+            <!-- Dim / Overlay Tint Controls -->
+            <div class="space-y-1.5 pt-0.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="text-zinc-300">Dim / Overlay Tint</span>
+                <div class="flex items-center gap-2">
+                  <input id="bgOverlayColorPicker" type="color" value="#000000" title="Overlay tint color" class="w-4 h-4 rounded border border-studio-border bg-transparent cursor-pointer" />
+                  <span id="bgOverlayOpacityValue" class="font-mono text-zinc-400 w-7 text-right">20%</span>
+                </div>
+              </div>
+              <input id="bgOverlayOpacitySlider" type="range" min="0" max="80" value="20" class="w-full" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <hr class="border-studio-border" />
+
+      <!-- 5. Video Animation & Duration -->
+      <section class="space-y-3 pb-4">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Video &amp; Animation</h2>
+
+        <!-- Duration Presets -->
+        <div class="space-y-1.5">
+          <span class="text-xs text-zinc-300 font-medium">Duration</span>
+          <div class="grid grid-cols-4 gap-1.5" id="durationGroup">
+            <button type="button" data-duration="3" class="dur-btn py-1.5 rounded-lg text-xs font-medium border bg-studio-card border-studio-border text-zinc-300 hover:border-zinc-600 transition">3s</button>
+            <button type="button" data-duration="5" class="dur-btn py-1.5 rounded-lg text-xs font-semibold border bg-indigo-500/20 border-indigo-500 text-indigo-200 transition">5s</button>
+            <button type="button" data-duration="8" class="dur-btn py-1.5 rounded-lg text-xs font-medium border bg-studio-card border-studio-border text-zinc-300 hover:border-zinc-600 transition">8s</button>
+            <button type="button" data-duration="10" class="dur-btn py-1.5 rounded-lg text-xs font-medium border bg-studio-card border-studio-border text-zinc-300 hover:border-zinc-600 transition">10s</button>
+          </div>
+        </div>
+
+        <!-- Animation Presets -->
+        <div class="space-y-1.5">
+          <span class="text-xs text-zinc-300 font-medium">Animation Style</span>
+          <div class="grid grid-cols-1 gap-1.5" id="animPresetGroup">
+            <button type="button" data-anim="stagger" class="anim-btn p-2.5 rounded-xl border text-left transition bg-indigo-500/15 border-indigo-500">
+              <div class="text-xs font-semibold text-white">Staggered Pop-In</div>
+              <div class="text-[10px] text-zinc-400">Smooth sequential reveal, then holds crisp</div>
+            </button>
+            <button type="button" data-anim="zoom" class="anim-btn p-2.5 rounded-xl border text-left transition bg-studio-card border-studio-border hover:border-zinc-600">
+              <div class="text-xs font-semibold text-zinc-200">Gentle Zoom</div>
+              <div class="text-[10px] text-zinc-400">Subtle Ken Burns zoom-in across collage</div>
+            </button>
+            <button type="button" data-anim="fade" class="anim-btn p-2.5 rounded-xl border text-left transition bg-studio-card border-studio-border hover:border-zinc-600">
+              <div class="text-xs font-semibold text-zinc-200">Smooth Fade</div>
+              <div class="text-[10px] text-zinc-400">Entire collage fades in gracefully</div>
+            </button>
+            <button type="button" data-anim="static" class="anim-btn p-2.5 rounded-xl border text-left transition bg-studio-card border-studio-border hover:border-zinc-600">
+              <div class="text-xs font-semibold text-zinc-200">Static (Crisp Still)</div>
+              <div class="text-[10px] text-zinc-400">Zero motion for maximum text sharpness</div>
+            </button>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Main Stage -->
+    <main class="flex-1 flex flex-col min-w-0 bg-studio-bg order-1 lg:order-2 lg:h-full">
+
+      <!-- Canvas Viewport Area -->
+      <div id="stageContainer" class="relative flex-1 stage-grid-bg flex items-center justify-center p-4 sm:p-6 min-h-[360px] sm:min-h-[440px] lg:min-h-0 overflow-hidden">
+
+        <!-- Empty State Dropzone -->
+        <div id="emptyStageOverlay"
+          class="z-10 max-w-md w-full border-2 border-dashed border-zinc-700/80 hover:border-indigo-500/70 bg-studio-panel/90 backdrop-blur-sm rounded-2xl p-6 sm:p-8 text-center transition cursor-pointer shadow-2xl">
+          <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+            </svg>
+          </div>
+          <h3 class="text-base sm:text-lg font-bold text-white mb-1.5">Drop your screenshots here</h3>
+          <p class="text-xs sm:text-sm text-zinc-400 mb-5 leading-relaxed">
+            Upload as many small screenshots as you want. Everything renders locally at Full HD so small text stays 100% sharp.
+          </p>
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+            <button id="btnEmptyUpload" type="button"
+              class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/25 transition">
+              Add Screenshots
+            </button>
+            <button id="btnEmptyDemo" type="button"
+              class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-studio-card hover:bg-zinc-800 border border-studio-border text-zinc-200 transition">
+              Load 6 Demo Samples
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Preview Canvas -->
+        <canvas id="collageCanvas" class="hidden max-w-full max-h-full w-auto h-auto rounded-lg shadow-2xl ring-1 ring-white/10 object-contain"></canvas>
+
+        <!-- Recording Progress Overlay -->
+        <div id="recordingOverlay" class="hidden absolute inset-0 z-20 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="bg-studio-panel border border-studio-border rounded-2xl p-6 max-w-sm w-full shadow-2xl text-center space-y-4">
+            <div class="w-12 h-12 mx-auto rounded-full bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center">
+              <span class="w-3.5 h-3.5 rounded-full bg-rose-500 animate-pulse"></span>
+            </div>
+            <div>
+              <h3 class="text-base font-bold text-white">Rendering High-Res Video…</h3>
+              <p id="recordingSubtext" class="text-xs text-zinc-400 mt-1">Capturing 30 FPS at 10 Mbps for crisp text</p>
+            </div>
+            <div class="w-full bg-studio-bg rounded-full h-2.5 overflow-hidden border border-studio-border">
+              <div id="recordingProgressBar" class="bg-gradient-to-r from-indigo-500 to-violet-500 h-full w-0 transition-all duration-75"></div>
+            </div>
+            <div class="flex items-center justify-between text-xs font-mono text-zinc-300">
+              <span id="recordingTimeLabel">0.0s / 5.0s</span>
+              <span id="recordingPercentLabel">0%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Playback & Timeline Controls Bar -->
+      <div class="border-t border-studio-border bg-studio-panel px-4 py-2.5 flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-1.5">
+          <button id="btnPlayPause" type="button" title="Play / Pause Preview"
+            class="w-9 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center transition shadow">
+            <!-- Play icon -->
+            <svg id="iconPlay" class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24">
+              <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            </svg>
+            <!-- Pause icon -->
+            <svg id="iconPause" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24">
+              <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+              <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+            </svg>
+          </button>
+
+          <button id="btnRestart" type="button" title="Restart from 0.0s"
+            class="w-9 h-9 rounded-xl bg-studio-card hover:bg-zinc-800 border border-studio-border text-zinc-300 flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Scrubber -->
+        <div class="flex-1 flex items-center gap-3 min-w-[180px]">
+          <input id="timelineScrubber" type="range" min="0" max="5" step="0.01" value="5" class="w-full" />
+          <span id="timeReadout" class="text-xs font-mono text-zinc-300 whitespace-nowrap w-24 text-right">5.0s / 5.0s</span>
+        </div>
+
+        <!-- Save Again Button (appears after a successful video export) -->
+        <button id="btnSaveLastVideo" type="button"
+          class="hidden px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 transition flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+          </svg>
+          Save Video Again
+        </button>
+      </div>
+
+      <!-- Bottom Uploaded Screenshots Tray -->
+      <div class="border-t border-studio-border bg-studio-bg px-4 py-3">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold text-zinc-300">Uploaded Screenshots</span>
+            <span id="trayCountBadge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-studio-card border border-studio-border text-zinc-400">0</span>
+            <span class="text-[11px] text-zinc-500 hidden sm:inline">Drag thumbnails or use arrows to reorder</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnTrayAdd" type="button"
+              class="px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 transition">
+              + Add More
+            </button>
+            <button id="btnClearAll" type="button"
+              class="px-2.5 py-1 rounded-lg text-xs font-medium bg-studio-card hover:bg-rose-500/20 border border-studio-border hover:border-rose-500/40 text-zinc-400 hover:text-rose-300 transition">
+              Clear All
+            </button>
+          </div>
+        </div>
+
+        <!-- Horizontal Thumbnail Strip -->
+        <div id="thumbnailStrip" class="flex items-center gap-2.5 overflow-x-auto pb-1 min-h-[84px]">
+          <div id="trayEmptyHint" class="text-xs text-zinc-500 italic py-4">
+            No screenshots yet. Click "+ Add More" or "Load Demo Samples" to begin.
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =====================================================================
+       * 1. APPLICATION STATE
+       * ===================================================================== */
+      const ASPECT_PRESETS = {
+        '9:16': { width: 1080, height: 1920, label: '1080 × 1920' },
+        '16:9': { width: 1920, height: 1080, label: '1920 × 1080' },
+        '1:1':  { width: 1080, height: 1080, label: '1080 × 1080' },
+        '4:5':  { width: 1080, height: 1350, label: '1080 × 1350' },
+      };
+
+      const state = {
+        images: [], // { id, name, img, thumbUrl, width, height }
+        aspectRatio: '9:16',
+        layoutMode: 'auto', // 'auto' | 'custom' | 'masonry'
+        customColumns: 3,
+        fitMode: 'contain', // 'contain' | 'cover'
+        gap: 16,
+        padding: 36,
+        radius: 14,
+        shadow: true,
+        // Background state
+        bgType: 'color', // 'color' | 'gradient' | 'photo'
+        bgColor: '#0f172a',
+        bgGradient: 'indigo', // 'indigo' | 'sunset' | 'ocean' | 'emerald'
+        bgPhoto: null, // { img, url, name, width, height }
+        bgPhotoFit: 'cover', // 'cover' | 'contain' | 'stretch'
+        bgPhotoBlur: 0, // 0 to 20 px
+        bgOverlayColor: '#000000',
+        bgOverlayOpacity: 20, // 0 to 80 %
+        duration: 5, // seconds
+        animation: 'stagger', // 'stagger' | 'zoom' | 'fade' | 'static'
+// ... existing code ... -->
+      const els = {
+        fileInput: document.getElementById('fileInput'),
+        bgPhotoInput: document.getElementById('bgPhotoInput'),
+        collageCanvas: document.getElementById('collageCanvas'),
+// ... existing code ... -->
+        shadowToggle: document.getElementById('shadowToggle'),
+        shadowToggleKnob: document.getElementById('shadowToggleKnob'),
+        bgColorPanel: document.getElementById('bgColorPanel'),
+        bgGradientPanel: document.getElementById('bgGradientPanel'),
+        bgPhotoPanel: document.getElementById('bgPhotoPanel'),
+        bgColorPicker: document.getElementById('bgColorPicker'),
+        bgPhotoDropZone: document.getElementById('bgPhotoDropZone'),
+        bgPhotoPreviewWrap: document.getElementById('bgPhotoPreviewWrap'),
+        bgPhotoPreviewImg: document.getElementById('bgPhotoPreviewImg'),
+        bgPhotoName: document.getElementById('bgPhotoName'),
+        btnRemoveBgPhoto: document.getElementById('btnRemoveBgPhoto'),
+        bgBlurSlider: document.getElementById('bgBlurSlider'),
+        bgBlurValue: document.getElementById('bgBlurValue'),
+        bgOverlayColorPicker: document.getElementById('bgOverlayColorPicker'),
+        bgOverlayOpacitySlider: document.getElementById('bgOverlayOpacitySlider'),
+        bgOverlayOpacityValue: document.getElementById('bgOverlayOpacityValue'),
+        btnPlayPause: document.getElementById('btnPlayPause'),
+// ... existing code ... -->
+      function drawBackground(c, w, h) {
+        if (state.bgType === 'color') {
+          c.fillStyle = state.bgColor;
+          c.fillRect(0, 0, w, h);
+          return;
+        }
+
+        if (state.bgType === 'gradient') {
+          const g = c.createLinearGradient(0, 0, w, h);
+          if (state.bgGradient === 'sunset') {
+            g.addColorStop(0, '#3b0764');
+            g.addColorStop(0.5, '#9d174d');
+            g.addColorStop(1, '#ea580c');
+          } else if (state.bgGradient === 'ocean') {
+            g.addColorStop(0, '#0f172a');
+            g.addColorStop(0.5, '#0369a1');
+            g.addColorStop(1, '#06b6d4');
+          } else if (state.bgGradient === 'emerald') {
+            g.addColorStop(0, '#022c22');
+            g.addColorStop(0.5, '#065f46');
+            g.addColorStop(1, '#10b981');
+          } else {
+            g.addColorStop(0, '#0f172a');
+            g.addColorStop(0.5, '#1e1b4b');
+            g.addColorStop(1, '#3b0764');
+          }
+          c.fillStyle = g;
+          c.fillRect(0, 0, w, h);
+          return;
+        }
+
+        // Photo Background Mode
+        c.fillStyle = state.bgColor;
+        c.fillRect(0, 0, w, h);
+
+        if (state.bgPhoto && state.bgPhoto.img) {
+          const bp = state.bgPhoto;
+          const imgRatio = bp.width / bp.height;
+          const canvasRatio = w / h;
+          let dx = 0, dy = 0, dw = w, dh = h;
+
+          if (state.bgPhotoFit === 'cover') {
+            if (imgRatio > canvasRatio) {
+              dh = h;
+              dw = h * imgRatio;
+              dx = (w - dw) / 2;
+            } else {
+              dw = w;
+              dh = w / imgRatio;
+              dy = (h - dh) / 2;
+            }
+          } else if (state.bgPhotoFit === 'contain') {
+            if (imgRatio > canvasRatio) {
+              dw = w;
+              dh = w / imgRatio;
+              dy = (h - dh) / 2;
+            } else {
+              dh = h;
+              dw = h * imgRatio;
+              dx = (w - dw) / 2;
+            }
+          }
+
+          c.save();
+          if (state.bgPhotoBlur > 0) {
+            c.filter = `blur(${state.bgPhotoBlur}px)`;
+            // Slight overscan when blurring in Cover/Stretch mode prevents soft edges
+            if (state.bgPhotoFit !== 'contain') {
+              const pad = state.bgPhotoBlur * 2.5;
+              dx -= pad;
+              dy -= pad;
+              dw += pad * 2;
+              dh += pad * 2;
+            }
+          }
+          c.drawImage(bp.img, dx, dy, dw, dh);
+          c.restore();
+
+          // Optional Dim / Overlay Tint
+          if (state.bgOverlayOpacity > 0) {
+            c.save();
+            c.fillStyle = state.bgOverlayColor;
+            c.globalAlpha = state.bgOverlayOpacity / 100;
+            c.fillRect(0, 0, w, h);
+            c.restore();
+          }
+        }
+      }
+// ... existing code ... -->
+      // Background Type Tabs (Color / Gradient / Photo)
+      function switchBgType(type) {
+        state.bgType = type;
+        document.querySelectorAll('.bgtype-btn').forEach((b) => {
+          const active = b.dataset.bgtype === type;
+          b.className = `bgtype-btn py-1.5 px-2 rounded-lg text-xs font-medium transition ${
+            active ? 'bg-indigo-600 text-white shadow' : 'text-zinc-400 hover:text-zinc-200'
+          }`;
+        });
+        els.bgColorPanel.classList.toggle('hidden', type !== 'color');
+        els.bgGradientPanel.classList.toggle('hidden', type !== 'gradient');
+        els.bgPhotoPanel.classList.toggle('hidden', type !== 'photo');
+        renderFrame(state.currentTime);
+      }
+
+      document.querySelectorAll('.bgtype-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchBgType(btn.dataset.bgtype));
+      });
+
+      // Solid Color Swatches & Picker
+      document.querySelectorAll('.bg-color-swatch').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.bgColor = btn.dataset.color;
+          els.bgColorPicker.value = state.bgColor;
+          document.querySelectorAll('.bg-color-swatch').forEach((b) => {
+            const active = b.dataset.color === state.bgColor;
+            b.classList.toggle('border-2', active);
+            b.classList.toggle('border-indigo-400', active);
+            b.classList.toggle('border', !active);
+            b.classList.toggle('border-zinc-700', !active);
+          });
+          renderFrame(state.currentTime);
+        });
+      });
+
+      els.bgColorPicker.addEventListener('input', (e) => {
+        state.bgColor = e.target.value;
+        document.querySelectorAll('.bg-color-swatch').forEach((b) => {
+          b.classList.remove('border-2', 'border-indigo-400');
+          b.classList.add('border', 'border-zinc-700');
+        });
+        renderFrame(state.currentTime);
+      });
+
+      // Gradient Swatches
+      document.querySelectorAll('.bg-grad-swatch').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.bgGradient = btn.dataset.grad;
+          document.querySelectorAll('.bg-grad-swatch').forEach((b) => {
+            const active = b.dataset.grad === state.bgGradient;
+            b.classList.toggle('border-2', active);
+            b.classList.toggle('border-indigo-400', active);
+            b.classList.toggle('border', !active);
+            b.classList.toggle('border-zinc-700', !active);
+          });
+          renderFrame(state.currentTime);
+        });
+      });
+
+      // Background Photo Upload & Controls
+      function handleBgPhotoFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+          showToast('Please select a valid image file for the background.', 'error');
+          return;
+        }
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          if (state.bgPhoto && state.bgPhoto.url) URL.revokeObjectURL(state.bgPhoto.url);
+          state.bgPhoto = {
+            img,
+            url,
+            name: file.name,
+            width: img.naturalWidth,
+            height: img.naturalHeight,
+          };
+          els.bgPhotoPreviewImg.src = url;
+          els.bgPhotoName.textContent = file.name;
+          els.bgPhotoPreviewWrap.classList.remove('hidden');
+          switchBgType('photo');
+          renderFrame(state.currentTime);
+          showToast('Background photo applied!', 'success');
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          showToast('Could not load background photo.', 'error');
+        };
+        img.src = url;
+      }
+
+      els.bgPhotoDropZone.addEventListener('click', () => els.bgPhotoInput.click());
+      els.bgPhotoInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleBgPhotoFile(e.target.files[0]);
+        }
+        e.target.value = '';
+      });
+
+      ['dragenter', 'dragover'].forEach((evt) => {
+        els.bgPhotoDropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          els.bgPhotoDropZone.classList.add('drop-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        els.bgPhotoDropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          els.bgPhotoDropZone.classList.remove('drop-active');
+        });
+      });
+      els.bgPhotoDropZone.addEventListener('drop', (e) => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleBgPhotoFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      els.btnRemoveBgPhoto.addEventListener('click', () => {
+        if (state.bgPhoto && state.bgPhoto.url) URL.revokeObjectURL(state.bgPhoto.url);
+        state.bgPhoto = null;
+        els.bgPhotoPreviewWrap.classList.add('hidden');
+        els.bgPhotoPreviewImg.src = '';
+        renderFrame(state.currentTime);
+        showToast('Background photo removed.', 'info');
+      });
+
+      document.querySelectorAll('.bgfit-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.bgPhotoFit = btn.dataset.bgfit;
+          document.querySelectorAll('.bgfit-btn').forEach((b) => {
+            const active = b.dataset.bgfit === state.bgPhotoFit;
+            b.className = `bgfit-btn py-1 rounded-md text-[11px] font-medium transition ${
+              active ? 'bg-indigo-600 text-white shadow' : 'text-zinc-400 hover:text-zinc-200'
+            }`;
+          });
+          renderFrame(state.currentTime);
+        });
+      });
+
+      els.bgBlurSlider.addEventListener('input', (e) => {
+        state.bgPhotoBlur = parseInt(e.target.value, 10);
+        els.bgBlurValue.textContent = `${state.bgPhotoBlur}px`;
+        renderFrame(state.currentTime);
+      });
+
+      els.bgOverlayColorPicker.addEventListener('input', (e) => {
+        state.bgOverlayColor = e.target.value;
+        renderFrame(state.currentTime);
+      });
+
+      els.bgOverlayOpacitySlider.addEventListener('input', (e) => {
+        state.bgOverlayOpacity = parseInt(e.target.value, 10);
+        els.bgOverlayOpacityValue.textContent = `${state.bgOverlayOpacity}%`;
+        renderFrame(state.currentTime);
+      });
+
+      // Duration Buttons
+      document.querySelectorAll('.dur-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          stopPlayback();
+          state.duration = parseInt(btn.dataset.duration, 10);
+          state.currentTime = state.duration;
+          document.querySelectorAll('.dur-btn').forEach((b) => {
+            const active = parseInt(b.dataset.duration, 10) === state.duration;
+            b.className = `dur-btn py-1.5 rounded-lg text-xs border transition ${
+              active
+                ? 'font-semibold bg-indigo-500/20 border-indigo-500 text-indigo-200'
+                : 'font-medium bg-studio-card border-studio-border text-zinc-300 hover:border-zinc-600'
+            }`;
+          });
+          syncUI();
+          renderFrame(state.currentTime);
+        });
+      });
+
+      // Animation Preset Buttons
+      document.querySelectorAll('.anim-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.animation = btn.dataset.anim;
+          document.querySelectorAll('.anim-btn').forEach((b) => {
+            const active = b.dataset.anim === state.animation;
+            b.className = `anim-btn p-2.5 rounded-xl border text-left transition ${
+              active
+                ? 'bg-indigo-500/15 border-indigo-500'
+                : 'bg-studio-card border-studio-border hover:border-zinc-600'
+            }`;
+          });
+          if (state.images.length > 0) {
+            state.currentTime = 0;
+            startPlayback();
+          }
+        });
+      });
+
+      // Playback Controls
+      els.btnPlayPause.addEventListener('click', () => {
+        if (state.isPlaying) stopPlayback();
+        else startPlayback();
+      });
+
+      els.btnRestart.addEventListener('click', () => {
+        if (state.images.length === 0) return;
+        state.currentTime = 0;
+        startPlayback();
+      });
+
+      els.timelineScrubber.addEventListener('input', (e) => {
+        stopPlayback();
+        state.currentTime = parseFloat(e.target.value);
+        updatePlaybackUI();
+        renderFrame(state.currentTime);
+      });
+
+      // Export Buttons
+      els.btnExportVideo.addEventListener('click', exportVideo);
+      els.btnSavePng.addEventListener('click', exportPng);
+      els.btnSaveLastVideo.addEventListener('click', () => {
+        if (state.lastExportUrl && state.lastExportFilename) {
+          triggerDownload(state.lastExportUrl, state.lastExportFilename);
+        }
+      });
+
+      // Initial Sync
+      syncUI();
+    })();
+  </script>
+</body>
+</html>
